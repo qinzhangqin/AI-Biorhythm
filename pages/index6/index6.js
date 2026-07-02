@@ -1,5 +1,6 @@
 
 import uCharts from '../../components/src/u-charts.js';
+const cityCoordinates = require('../../utils/cityCoordinates');
 var uChartsInstance = {};
 
 Page({
@@ -9,13 +10,22 @@ Page({
     newBirthday: {
       name: '',
       date: '',
+      gender: '不便透露',
       birthTime: '',  
-      birthPlace: '',  
+      birthPlace: '',
+      birthProvince: '',
+      birthCity: '',
+      longitude: null,
+      latitude: null,
       avatar: ''  
     },
     
+    genderOptions: ['男', '女', '不便透露'],
+    genderIndex: 2,
     shichenOptions: ['未知/不确定', '子时 (23:00-01:00)', '丑时 (01:00-03:00)', '寅时 (03:00-05:00)', '卯时 (05:00-07:00)', '辰时 (07:00-09:00)', '巳时 (09:00-11:00)', '午时 (11:00-13:00)', '未时 (13:00-15:00)', '申时 (15:00-17:00)', '酉时 (17:00-19:00)', '戌时 (19:00-21:00)', '亥时 (21:00-23:00)'],
     shichenIndex: 0,
+    birthPlaceColumns: cityCoordinates.getPickerColumns(0),
+    birthPlaceValue: [0, 0],
     compareCount: 0,  
     firstCompare: null,  
     scrollTop: 0,  
@@ -234,11 +244,19 @@ Page({
       newBirthday: {
         name: '',
         date: '',
+        gender: '不便透露',
         birthTime: '',
         birthPlace: '',
+        birthProvince: '',
+        birthCity: '',
+        longitude: null,
+        latitude: null,
         avatar: ''
       },
-      shichenIndex: 0
+      genderIndex: 2,
+      shichenIndex: 0,
+      birthPlaceColumns: cityCoordinates.getPickerColumns(0),
+      birthPlaceValue: [0, 0]
     });
   },
 
@@ -263,6 +281,14 @@ Page({
     });
   },
 
+  onGenderChange(e) {
+    const index = Number(e.detail.value);
+    this.setData({
+      genderIndex: index,
+      'newBirthday.gender': this.data.genderOptions[index]
+    });
+  },
+
   
   onShichenChange(e) {
     const index = Number(e.detail.value);
@@ -276,6 +302,30 @@ Page({
   onBirthPlaceInput(e) {
     this.setData({
       'newBirthday.birthPlace': e.detail.value.trim()
+    });
+  },
+
+  onBirthPlaceColumnChange(e) {
+    const { column, value } = e.detail;
+    if (column !== 0) return;
+    this.setData({
+      birthPlaceValue: [value, 0],
+      birthPlaceColumns: cityCoordinates.getPickerColumns(value)
+    });
+  },
+
+  onBirthPlaceChange(e) {
+    const value = e.detail.value;
+    const selection = cityCoordinates.getPickerSelection(value);
+    if (!selection) return;
+    this.setData({
+      birthPlaceValue: value,
+      birthPlaceColumns: cityCoordinates.getPickerColumns(value[0]),
+      'newBirthday.birthPlace': selection.birthPlace,
+      'newBirthday.birthProvince': selection.province,
+      'newBirthday.birthCity': selection.city,
+      'newBirthday.longitude': selection.longitude,
+      'newBirthday.latitude': selection.latitude
     });
   },
 

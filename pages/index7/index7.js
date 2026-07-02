@@ -3,7 +3,6 @@
 import uCharts from '../../components/src/u-charts.js';
 const { computeBazi } = require('../../utils/BaziCalculator.js');
 const { computeLifeKline } = require('../../utils/LifeKlineCalculator.js');
-const { castHexagram, buildLiuyaoPrompt } = require('../../utils/LiuyaoCalculator.js');
 
 var uChartsInstance = {};
 
@@ -27,17 +26,6 @@ const WEEKLY_SYSTEM_PROMPT = `你是一位深谙周易命理、亲和睿智又�
 - 末尾再加一句"大师锦囊："作为本周行动建议，简短有力。
 - 不要复述八字数据本身，不要寒暄开场白，直接给批语。`;
 
-
-const LIUYAO_SYSTEM_PROMPT = `你是一位精通六爻、周易卦象的玄学大师。
-我会给你一个人想占问的事项，以及用三枚铜钱摇六次起出的本卦、变卦、动爻信息和卦辞。
-请你据此为他解读这一卦，要求：
-- 口吻像一位睿智亲和的玄学大师，可引用卦象、爻辞，但要让普通人听懂。
-- 用以下小标题分段输出，每段2-4句，不要用markdown符号：
-卦象解读：（结合本卦说明当下处境）
-吉凶走向：（若有动爻与变卦，说明事情发展趋势；无动爻则就本卦论断）
-行动建议：（针对所占事项给出可操作的宜与忌）
-大师断语：（一句凝练的总结锦囊）
-- 紧扣所占事项，不要泛泛而谈，不要寒暄开场白。`;
 
 
 function utf8ArrayToStr(array) {
@@ -194,6 +182,10 @@ Page({
     userName: '',
     birthDate: '',
     birthTime: '',
+    birthPlace: '',
+    gender: '未填写',
+    currentAge: null,
+    nominalAge: null,
 
     bazi: null,            
     lifeKline: null,       
@@ -209,19 +201,6 @@ Page({
     weeklySections: [],    
     weeklyLoading: false,
 
-    
-    liuyaoQuestion: '',    
-    casting: false,        
-    coins: [0, 0, 0],      
-    coinFlip: false,       
-    castStep: 0,           
-    revealedYao: [],       
-    castResult: null,      
-    liuyaoText: '',        
-    liuyaoSections: [],    
-    liuyaoLoading: false,
-
-    
     klineOpts: {
       color: ['#FF9900'],
       padding: [10, 12, 6, 12],
@@ -257,7 +236,6 @@ Page({
     wx.setNavigationBarColor({ frontColor: '#ffffff', backgroundColor: '#07C160' });
     wx.setNavigationBarTitle({ title: '命盘分析' });
     this.loadMingpan();
-    this.restoreLiuyao(); 
   },
 
   
@@ -273,6 +251,8 @@ Page({
     const birthDateRaw = wx.getStorageSync('birthdate') || '';
     const birthDate = (birthday && birthday.date) || birthDateRaw || '';
     const birthTime = (birthday && birthday.birthTime) || '';
+    const birthPlace = (birthday && birthday.birthPlace) || '';
+    const gender = (birthday && birthday.gender) || '未填写';
     const userName = (birthday && birthday.name) || '';
     
     console.log('[命盘诊断] currentBirthday=', JSON.stringify(birthday),
@@ -280,21 +260,39 @@ Page({
 
     if (!birthDate) {
       this.setData({ hasBirthday: false, bazi: null, lifeKline: null });
+      try { wx.removeStorageSync('currentBaziProfile'); } catch (e) {}
       return;
     }
 
     let bazi = null, kline = null;
     try { bazi = computeBazi(birthDate, birthTime); } catch (e) { console.error('八字排盘失败:', e); }
     
-    try { kline = computeLifeKline(birthDate, { pastYears: 5, futureYears: 10 }); } catch (e) { console.error('K线计算失败:', e); }
+    try {
+      kline = computeLifeKline(birthDate, {
+        birthTime,
+        gender,
+        birthPlace,
+        birthCity: birthday && (birthday.birthCity || birthday.city),
+        longitude: birthday && birthday.longitude,
+        latitude: birthday && birthday.latitude,
+        pastYears: 5,
+        futureYears: 10,
+        today: new Date()
+      });
+    } catch (e) { console.error('K线计算失败:', e); }
     console.log('[命盘诊断] birthDate=', birthDate, '| K线 currentAge=', kline && kline.currentAge,
       '| 八字=', bazi && bazi.baziText);
 
     const narrative = kline ? this.buildKlineNarrative(kline) : '';
+    if (bazi && bazi.valid) {
+      this.saveBaziProfile(birthday || {}, bazi, kline, birthDate, birthTime, birthPlace, gender);
+    }
 
     this.setData({
       hasBirthday: true,
-      userName, birthDate, birthTime,
+      userName, birthDate, birthTime, birthPlace, gender,
+      currentAge: kline ? kline.currentAge : null,
+      nominalAge: kline ? kline.nominalAge : null,
       bazi, lifeKline: kline,
       klineNarrative: narrative,
       klineReady: false,
@@ -305,12 +303,61 @@ Page({
     });
   },
 
+  saveBaziProfile(birthday, bazi, kline, birthDate, birthTime, birthPlace, gender) {
+    const wuxingText = bazi.wuxingStats.map(s => `${s.name}${s.count}`).join(' ');
+    const dayMasterText = `${bazi.dayMaster}（${bazi.dayMasterYinYang}${bazi.dayMasterWuxing}）`;
+    const pillars = {
+      year: bazi.pillars && bazi.pillars.year ? bazi.pillars.year.ganZhi : '',
+      month: bazi.pillars && bazi.pillars.month ? bazi.pillars.month.ganZhi : '',
+      day: bazi.pillars && bazi.pillars.day ? bazi.pillars.day.ganZhi : '',
+      hour: bazi.pillars && bazi.pillars.hour ? bazi.pillars.hour.ganZhi : ''
+    };
+    const pillarsText = [pillars.year, pillars.month, pillars.day, pillars.hour || '时辰未知'].join(' ');
+    const now = Date.now();
+    const profile = {
+      version: 2,
+      name: birthday.name || this.data.userName || '',
+      gender: gender || '未填写',
+      birthDate: birthDate || '',
+      birthTime: birthTime || '',
+      birthPlace: birthPlace || '',
+      birthProvince: birthday.birthProvince || '',
+      birthCity: birthday.birthCity || '',
+      longitude: birthday.longitude || null,
+      latitude: birthday.latitude || null,
+      baziText: bazi.baziText,
+      pillarsText,
+      pillars,
+      dayMaster: bazi.dayMaster,
+      dayMasterText,
+      dayMasterYinYang: bazi.dayMasterYinYang,
+      dayMasterWuxing: bazi.dayMasterWuxing,
+      shengXiao: bazi.shengXiao,
+      wuxingStats: bazi.wuxingStats,
+      wuxingText,
+      lacking: bazi.lacking || [],
+      lackingText: bazi.lacking && bazi.lacking.length ? bazi.lacking.join('、') : '无明显偏缺',
+      note: bazi.note,
+      currentAge: kline ? kline.currentAge : null,
+      nominalAge: kline ? kline.nominalAge : null,
+      ageUpdatedAt: kline ? kline.ageUpdatedAt : now,
+      currentDaYun: kline && kline.currentPoint ? kline.currentPoint.daYun : '',
+      currentGanZhi: kline && kline.currentPoint ? kline.currentPoint.ganZhi : '',
+      updatedAt: now
+    };
+    try { wx.setStorageSync('currentBaziProfile', profile); } catch (e) {}
+  },
+
   
   buildKlineNarrative(kline) {
     if (!kline) return '';
     const trend = kline.currentTrend || '上行';
     const score = kline.currentFortune;
     const age = kline.currentAge;
+    const nominalAge = kline.nominalAge;
+    const point = kline.currentPoint || {};
+    const ganZhi = point.ganZhi || '';
+    const daYun = point.daYun || '';
     let tier;
     if (score >= 70) tier = '运势正旺，红光满面';
     else if (score >= 55) tier = '运势平顺中带起色';
@@ -321,7 +368,8 @@ Page({
       `这一根根烛火，是天地为你刻下的流年印记，一根管一岁：烛的"开盘"是那年生日当天的气运起点，"收盘"是那年走到头时的落点；` +
       `收盘高过开盘便结红烛，主"进"，那年元气上扬、可乘势而为；收盘低于开盘便结绿烛，主"守"，那年宜收敛锋芒、稳中求安。` +
       `烛身（最高到最低）越长，那年起落越大；橙色那条均线，则是你整体气运的来龙去脉。\n` +
-      `图中标「今年」红标、并打★的「${age}岁」那根，便是你当下这一年，今岁结${trend === '上行' ? '红' : '绿'}烛，${tier}（综合约 ${score} 分）。` +
+      `图中标「今年」红标、并打★的「${point.age || age}岁」那根，便是你当下这一年；命理虚岁为${nominalAge}岁，流年${ganZhi || '未定'}，大运${daYun || '未定'}。` +
+      `今岁结${trend === '上行' ? '红' : '绿'}烛，${tier}（综合约 ${score} 分）。` +
       `老夫一句话：顺势时莫张狂，低谷时莫气馁——人生这盘K线，长看终是向阳而生。`
     );
   },
@@ -422,132 +470,6 @@ Page({
     return `${a[1]}月${a[2]}日 ~ ${b[1]}月${b[2]}日`;
   },
 
-  
-  onLiuyaoInput(e) {
-    this.setData({ liuyaoQuestion: e.detail.value });
-  },
-
-  
-  startCasting() {
-    if (this.data.casting || this.data.liuyaoLoading) return;
-    const q = (this.data.liuyaoQuestion || '').trim();
-    if (!q) {
-      wx.showToast({ title: '请先写下要占问的事', icon: 'none' });
-      return;
-    }
-
-    
-    this.setData({
-      casting: true,
-      castStep: 0,
-      revealedYao: [],
-      castResult: null,
-      liuyaoText: '',
-      coins: [0, 0, 0]
-    });
-
-    
-    const cast = castHexagram({ rng: () => (Math.random() < 0.5 ? 0 : 1) });
-    this._pendingCast = cast;
-
-    
-    this.castNextYao(0);
-  },
-
-  castNextYao(idx) {
-    if (idx >= 6) {
-      
-      this.finishCasting();
-      return;
-    }
-    const cast = this._pendingCast;
-    const line = cast.lines[idx]; 
-
-    
-    let flips = 0;
-    const maxFlips = 6;
-    const flipTimer = setInterval(() => {
-      flips++;
-      if (flips >= maxFlips) {
-        clearInterval(flipTimer);
-        
-        this.setData({ coins: line.coins.slice(), coinFlip: false });
-        
-        const revealed = this.data.revealedYao.concat([{
-          pos: idx + 1,
-          label: line.label,
-          yang: line.yang,
-          moving: line.moving
-        }]);
-        this.setData({ revealedYao: revealed, castStep: idx + 1 });
-        
-        setTimeout(() => this.castNextYao(idx + 1), 360);
-      } else {
-        
-        this.setData({
-          coins: [Math.random() < 0.5 ? 0 : 1, Math.random() < 0.5 ? 0 : 1, Math.random() < 0.5 ? 0 : 1],
-          coinFlip: !this.data.coinFlip
-        });
-      }
-    }, 110);
-  },
-
-  finishCasting() {
-    const cast = this._pendingCast;
-    this.setData({ casting: false, castResult: cast, liuyaoLoading: true, liuyaoText: '', liuyaoSections: [] });
-
-    const question = this.data.liuyaoQuestion.trim();
-    const prompt = buildLiuyaoPrompt(question, cast);
-    callDeepSeek(LIUYAO_SYSTEM_PROMPT, prompt, (piece) => {
-      const t = this.data.liuyaoText + piece;
-      this.setData({ liuyaoText: t, liuyaoSections: parseSections(t) });
-    }).then((full) => {
-      this.setData({ liuyaoLoading: false, liuyaoSections: parseSections(full) });
-      this.saveLiuyao(question, cast, this.data.revealedYao, full);
-    }).catch((err) => {
-      console.error('六爻解读失败:', err);
-      this.setData({ liuyaoLoading: false, liuyaoText: '卦象已成，但解读失败了，请稍后再摇一卦。', liuyaoSections: [] });
-    });
-  },
-
-  
-  liuyaoCacheKey() {
-    const b = wx.getStorageSync('currentBirthday') || {};
-    const name = b.name || this.data.userName || 'anon';
-    const date = b.date || wx.getStorageSync('birthdate') || this.data.birthDate || 'nodate';
-    return `liuyao_${name}_${date}`;
-  },
-
-  
-  saveLiuyao(question, cast, revealedYao, fullText) {
-    try {
-      wx.setStorageSync(this.liuyaoCacheKey(), {
-        question: question,
-        castResult: cast,
-        revealedYao: revealedYao,
-        liuyaoText: fullText
-      });
-    } catch (e) {}
-  },
-
-  
-  restoreLiuyao() {
-    try {
-      const saved = wx.getStorageSync(this.liuyaoCacheKey());
-      if (saved && saved.castResult) {
-        this.setData({
-          liuyaoQuestion: saved.question || '',
-          castResult: saved.castResult,
-          revealedYao: saved.revealedYao || [],
-          liuyaoText: saved.liuyaoText || '',
-          liuyaoSections: parseSections(saved.liuyaoText || ''),
-          castStep: 6
-        });
-      }
-    } catch (e) {}
-  },
-
-  
   goAddBirthday() {
     wx.reLaunch({ url: '/pages/index1/index1' });
   }

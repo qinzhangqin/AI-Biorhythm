@@ -63,6 +63,12 @@
           </picker>
         </view>
         <view class="input-group">
+          <text>性别：</text>
+          <picker mode="selector" range="{{genderOptions}}" value="{{genderIndex}}" bindchange="onGenderChange">
+            <view class="picker">{{genderOptions[genderIndex]}}</view>
+          </picker>
+        </view>
+        <view class="input-group">
           <text>时辰：</text>
           <picker mode="selector" range="{{shichenOptions}}" value="{{shichenIndex}}" bindchange="onShichenChange">
             <view class="picker">{{shichenOptions[shichenIndex]}}<text style="color:#999;font-size:22rpx;"> （选填）</text></view>
@@ -70,7 +76,9 @@
         </view>
         <view class="input-group">
           <text>出生地：</text>
-          <input type="text" placeholder="选填，如：浙江杭州" bindinput="onBirthPlaceInput" value="{{newBirthday.birthPlace}}" />
+          <picker mode="multiSelector" range="{{birthPlaceColumns}}" value="{{birthPlaceValue}}" bindcolumnchange="onBirthPlaceColumnChange" bindchange="onBirthPlaceChange">
+            <view class="picker {{newBirthday.birthPlace ? '' : 'placeholder'}}">{{newBirthday.birthPlace || '请选择省份和城市'}}</view>
+          </picker>
         </view>
       </view>
       <view class="modal-footer">

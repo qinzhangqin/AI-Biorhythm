@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "今日待办任务",
+  "navigationBarTitleText": "六爻评估",
   "usingComponents": {
     "qiun-wx-ucharts": "/components/src/index"}
 }

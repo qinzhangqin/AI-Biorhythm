@@ -55,7 +55,7 @@
       <view class="mp-card" wx:if="{{lifeKline}}">
         <view class="mp-card-head">
           <text class="mp-card-title">人生K线 · 流年运势</text>
-          <text class="mp-card-tag">红进绿守 · 橙线为气运均线</text>
+          <text class="mp-card-tag">{{currentAge}}周岁 · 虚岁{{nominalAge}}</text>
         </view>
         <view class="kline-chart-box">
           <canvas canvas-id="klineChart" id="klineChart" class="kline-canvas" bindtouchstart="tapKline"></canvas>
@@ -90,78 +90,6 @@
         </view>
         
         <text class="weekly-text" wx:if="{{weeklySections.length === 0 && weeklyText}}">{{weeklyText}}</text>
-      </view>
-
-      
-      <view class="mp-card">
-        <view class="mp-card-head">
-          <text class="mp-card-title">六爻占卜 · 摇钱问卦</text>
-          <text class="mp-card-tag">三枚铜钱 · 摇六次起卦</text>
-        </view>
-
-        
-        <view class="liuyao-input-wrap">
-          <text class="liuyao-input-label">想占问的事</text>
-          <textarea class="liuyao-input" placeholder="写下你想问的一件事，如：本月该不该换工作？"
-                    value="{{liuyaoQuestion}}" bindinput="onLiuyaoInput"
-                    disabled="{{casting || liuyaoLoading}}"
-                    maxlength="60" auto-height />
-        </view>
-
-        
-        <view class="coin-stage">
-          <view class="coin {{coinFlip ? 'coin-flip' : ''}}" wx:for="{{coins}}" wx:key="*this" wx:for-item="c">
-            <text class="coin-face">{{c ? '字' : '背'}}</text>
-          </view>
-        </view>
-        <view class="cast-progress" wx:if="{{casting}}">第 {{castStep}} / 6 爻 · 铜钱落地中…</view>
-
-        <button class="liuyao-btn {{casting || liuyaoLoading ? 'liuyao-btn-disabled' : ''}}"
-                bindtap="startCasting" disabled="{{casting || liuyaoLoading}}">
-          {{casting ? '摇卦中…' : (castResult ? '再摇一卦' : '摇卦起课')}}
-        </button>
-
-        
-        <view class="yao-stack" wx:if="{{revealedYao.length > 0}}">
-          <view class="yao-line {{y.moving ? 'yao-moving' : ''}}" wx:for="{{revealedYao}}" wx:key="pos" wx:for-item="y">
-            <view class="yao-bar {{y.yang ? 'yao-yang' : 'yao-yin'}}">
-              <block wx:if="{{y.yang}}"><view class="yao-seg yao-seg-full"></view></block>
-              <block wx:else><view class="yao-seg yao-seg-half"></view><view class="yao-seg yao-seg-half"></view></block>
-            </view>
-            <text class="yao-label">{{y.label}}{{y.moving ? ' ●动' : ''}}</text>
-          </view>
-        </view>
-
-        
-        <view class="gua-result" wx:if="{{castResult}}">
-          <view class="gua-names">
-            <view class="gua-name-box">
-              <text class="gua-name-label">本卦</text>
-              <text class="gua-name-main">{{castResult.benGua.name}}</text>
-            </view>
-            <view class="gua-arrow" wx:if="{{castResult.bianGua}}">→</view>
-            <view class="gua-name-box" wx:if="{{castResult.bianGua}}">
-              <text class="gua-name-label">变卦</text>
-              <text class="gua-name-main">{{castResult.bianGua.name}}</text>
-            </view>
-          </view>
-          <text class="gua-summary">{{castResult.summary}}</text>
-        </view>
-
-        
-        <view class="liuyao-loading" wx:if="{{liuyaoLoading && liuyaoSections.length === 0}}">
-          <text class="liuyao-loading-text">卦已成，大师正在解卦…</text>
-        </view>
-        <view class="sec-list" wx:if="{{liuyaoSections.length > 0}}">
-          <view class="sec-item" wx:for="{{liuyaoSections}}" wx:key="index" wx:for-item="sec"
-                style="border-left-color: {{sec.color}}">
-            <view class="sec-title" wx:if="{{sec.title}}" style="color: {{sec.color}}">
-              <text class="sec-dot" style="background-color: {{sec.color}}"></text>{{sec.title}}
-            </view>
-            <text class="sec-body">{{sec.body}}</text>
-          </view>
-        </view>
-        <text class="liuyao-text" wx:if="{{liuyaoSections.length === 0 && liuyaoText}}">{{liuyaoText}}</text>
       </view>
 
     </block>

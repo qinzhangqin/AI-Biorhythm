@@ -1,153 +1,132 @@
+const {
+  computeBazi,
+  calculateAges,
+  parseShichenToZhiIndex,
+  DI_ZHI
+} = require('./BaziCalculator.js');
+const { normalizeLifeKLineInput, getInputHash, normalizeGender } = require('./lifeKline/inputNormalizeService.js');
+const { calculateLuck } = require('./lifeKline/luckService.js');
+const { calculateKLine, round1 } = require('./lifeKline/klineScoringService.js');
+const { readCache, writeCache } = require('./lifeKline/localCacheService.js');
+const { VERSION } = require('./lifeKline/constants.js');
 
+function getOrCreateLifeKLine(input) {
+  const normalized = normalizeLifeKLineInput(input);
+  const inputHash = getInputHash(normalized.normalizedInput);
+  const cached = readCache(inputHash, normalized);
+  if (cached) return cached;
+  const luck = calculateLuck(normalized);
+  const result = calculateKLine(normalized, luck, inputHash);
+  writeCache(inputHash, normalized, result);
+  return result;
+}
 
+function pillarToText(pillar) {
+  return pillar && pillar.ganZhi ? pillar.ganZhi : '';
+}
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-const CYCLES = {
-  physical: 23,
-  emotional: 28,
-  intellectual: 33,
-  spirit: 53,
-  aesthetics: 43
-};
-
-const WEIGHTS = {
-  physical: 1.0,
-  emotional: 1.0,
-  intellectual: 1.0,
-  spirit: 0.6,
-  aesthetics: 0.6
-};
-
-
-function fortuneAtDay(day) {
-  let sum = 0;
-  let wsum = 0;
-  for (const key in CYCLES) {
-    const v = Math.sin((2 * Math.PI * day) / CYCLES[key]); 
-    sum += v * WEIGHTS[key];
-    wsum += WEIGHTS[key];
+function inferBirthHourBranch(birthTime, bazi) {
+  if (bazi && bazi.pillars && bazi.pillars.hour && bazi.pillars.hour.zhi) {
+    return bazi.pillars.hour.zhi;
   }
-  const avg = sum / wsum;          
-  return (avg + 1) * 50;           
+  const index = parseShichenToZhiIndex(birthTime);
+  return index >= 0 ? DI_ZHI[index] : '';
 }
 
+function buildInputFromLegacy(birthDate, options) {
+  const opts = options || {};
+  const bazi = opts.bazi || computeBazi(birthDate, opts.birthTime || '');
+  if (!bazi || !bazi.valid || !bazi.pillars || !bazi.pillars.hour) return null;
+  const birthHourBranch = opts.birthHourBranch || inferBirthHourBranch(opts.birthTime || '', bazi);
+  if (!birthHourBranch) return null;
 
-function diffDaysLocal(from, to) {
-  const MS = 24 * 60 * 60 * 1000;
-  const a = new Date(from.getFullYear(), from.getMonth(), from.getDate());
-  const b = new Date(to.getFullYear(), to.getMonth(), to.getDate());
-  return Math.round((b.getTime() - a.getTime()) / MS);
+  return {
+    gender: normalizeGender(opts.gender),
+    birthDate,
+    birthHourBranch,
+    birthPlace: {
+      city: opts.birthCity || opts.city || opts.birthPlace || '',
+      longitude: Number(opts.longitude || 0),
+      latitude: Number(opts.latitude || 0)
+    },
+    pillars: {
+      year: pillarToText(bazi.pillars.year),
+      month: pillarToText(bazi.pillars.month),
+      day: pillarToText(bazi.pillars.day),
+      hour: pillarToText(bazi.pillars.hour)
+    }
+  };
 }
 
+function clampAge(age) {
+  return Math.max(1, Math.min(100, age));
+}
+
+function getWindowPoints(fullPoints, centerAge, pastYears, futureYears) {
+  const startAge = clampAge(centerAge - pastYears);
+  const endAge = clampAge(centerAge + futureYears);
+  return fullPoints.filter(point => point.age >= startAge && point.age <= endAge);
+}
+
+function movingAverage(fullPoints, age, size) {
+  const startAge = Math.max(1, age - size + 1);
+  const points = fullPoints.filter(point => point.age >= startAge && point.age <= age);
+  if (!points.length) return 0;
+  return round1(points.reduce((sum, point) => sum + point.score, 0) / points.length);
+}
+
+function buildDisplayKline(result, birthDate, options) {
+  const opts = options || {};
+  const today = opts.today instanceof Date ? opts.today : new Date();
+  const ages = calculateAges(birthDate, today);
+  if (!ages) return null;
+  const currentAge = ages.currentAge;
+  const nominalAge = ages.nominalAge;
+  const centerAge = clampAge(nominalAge);
+  const pastYears = typeof opts.pastYears === 'number' ? opts.pastYears : 5;
+  const futureYears = typeof opts.futureYears === 'number' ? opts.futureYears : 10;
+  const points = getWindowPoints(result.chartPoints, centerAge, pastYears, futureYears);
+  const todayIndex = Math.max(0, points.findIndex(point => point.age === centerAge));
+  const currentPoint = points[todayIndex] || null;
+  const currentTrend = currentPoint && currentPoint.close >= currentPoint.open ? '上行' : '下行';
+  const currentFortune = currentPoint ? currentPoint.score : 0;
+  const categories = points.map(point => point.age + '岁');
+  const candleData = points.map(point => [point.open, point.close, point.low, point.high]);
+  const maData = points.map(point => movingAverage(result.chartPoints, point.age, 3));
+
+  return {
+    categories,
+    series: [{ name: '人生K线', data: candleData }],
+    maData,
+    points,
+    todayIndex,
+    currentPoint,
+    currentAge,
+    nominalAge,
+    ageUpdatedAt: Date.now(),
+    currentFortune,
+    currentTrend,
+    daYunInfo: result.luck,
+    startAge: points.length ? points[0].age : centerAge,
+    endAge: points.length ? points[points.length - 1].age : centerAge,
+    fullResult: result,
+    summary:
+      `当前周岁 ${currentAge} 岁，命理虚岁 ${nominalAge} 岁，本年固定评分 ${currentFortune} 分，走势${currentTrend}。` +
+      `图中展示当前前 5 年、后 10 年的人生 K 线，算法版本 ${VERSION.scoring}。`
+  };
+}
 
 function computeLifeKline(birthDate, options) {
   if (!birthDate || typeof birthDate !== 'string') return null;
-  const parts = birthDate.split(/[-/.]/).map(s => parseInt(s, 10));
-  if (parts.length < 3 || parts.some(isNaN)) return null;
-  const [by, bm, bd] = parts;
-
-  const opts = options || {};
-  const today = opts.today instanceof Date ? opts.today : new Date();
-  const pastYears = typeof opts.pastYears === 'number' ? opts.pastYears : 6;
-  const futureYears = typeof opts.futureYears === 'number' ? opts.futureYears : 4;
-
-  const birth = new Date(by, bm - 1, bd);
-  if (isNaN(birth.getTime())) return null;
-
-  
-  let currentAge = today.getFullYear() - by;
-  const hadBirthdayThisYear =
-    (today.getMonth() + 1 > bm) ||
-    (today.getMonth() + 1 === bm && today.getDate() >= bd);
-  if (!hadBirthdayThisYear) currentAge -= 1;
-  if (currentAge < 0) currentAge = 0;
-
-  
-  let startAge = currentAge - pastYears;
-  if (startAge < 0) startAge = 0;
-  const endAge = currentAge + futureYears;
-
-  const categories = [];
-  const candleData = [];   
-  const maData = [];       
-  let todayIndex = 0;
-
-  for (let age = startAge; age <= endAge; age++) {
-    
-    const yearStart = new Date(by + age, bm - 1, bd);
-    const yearEnd = new Date(by + age + 1, bm - 1, bd - 1);
-
-    const startDay = diffDaysLocal(birth, yearStart);
-    const endDay = diffDaysLocal(birth, yearEnd);
-
-    const open = fortuneAtDay(startDay);
-    const close = fortuneAtDay(endDay);
-
-    
-    let high = -Infinity, low = Infinity, total = 0, n = 0;
-    for (let d = startDay; d <= endDay; d++) {
-      const f = fortuneAtDay(d);
-      if (f > high) high = f;
-      if (f < low) low = f;
-      total += f;
-      n++;
-    }
-    const mid = n > 0 ? total / n : (open + close) / 2;
-
-    
-    high = Math.max(high, open, close);
-    low = Math.min(low, open, close);
-
-    const round1 = (x) => Math.round(x * 10) / 10;
-    categories.push(age + '岁');
-    candleData.push([round1(open), round1(close), round1(low), round1(high)]);
-    maData.push(round1(mid));
-
-    if (age === currentAge) todayIndex = categories.length - 1;
-  }
-
-  
-  const cur = candleData[todayIndex] || [50, 50, 50, 50];
-  const curTrend = cur[1] >= cur[0] ? '上行' : '下行';
-  const curFortune = Math.round(fortuneAtDay(diffDaysLocal(birth, today)));
-
-  const series = [
-    {
-      name: '人生K线',
-      data: candleData
-    }
-  ];
-
-  return {
-    categories: categories,
-    series: series,
-    maData: maData,         
-    todayIndex: todayIndex,
-    currentAge: currentAge,
-    currentFortune: curFortune,
-    currentTrend: curTrend,
-    summary:
-      `当前 ${currentAge} 岁，今日综合运势约 ${curFortune} 分，本年度走势${curTrend}。` +
-      `图中展示 ${startAge}~${endAge} 岁的人生运势 K 线（红涨绿跌），橙线为年度运势均线。`
-  };
+  const input = buildInputFromLegacy(birthDate, options || {});
+  if (!input) return null;
+  const result = getOrCreateLifeKLine(input);
+  return buildDisplayKline(result, birthDate, options || {});
 }
 
 module.exports = {
   computeLifeKline,
-  fortuneAtDay,
-  CYCLES,
-  WEIGHTS
+  getOrCreateLifeKLine,
+  buildInputFromLegacy,
+  VERSION
 };

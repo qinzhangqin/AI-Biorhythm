@@ -28,7 +28,7 @@
         <image src="/images/AI-icon.png" style="width: 64rpx; height: 64rpx;"></image>
       </view>
       <text class="module-title">评估</text>
-      <text class="module-desc">AI评估和决策辅助</text>
+      <text class="module-desc">六爻占卜和AI生物节律评估</text>
     </view>
 
     
@@ -37,7 +37,7 @@
         <text class="module-emoji">🔮</text>
       </view>
       <text class="module-title">命盘</text>
-      <text class="module-desc">八字·K线·六爻 一窥玄机</text>
+      <text class="module-desc">四柱排盘·人生K线 一窥玄机</text>
     </view>
   </view>
   

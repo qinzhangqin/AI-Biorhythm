@@ -2,6 +2,7 @@
 const app = getApp()
 const lottie = require('lottie-miniprogram');
 const animations = require('../../utils/animation');
+const cityCoordinates = require('../../utils/cityCoordinates');
 
 Page({
   lottieInstance: null,
@@ -10,6 +11,9 @@ Page({
   data: {
     name: '',
     birthdate: '选择您的生日',
+    genderOptions: ['男', '女', '不便透露'],
+    genderIndex: 2,
+    gender: '不便透露',
     birthdays: [],
     isSubmitting: false,
     showForm: false,
@@ -17,7 +21,13 @@ Page({
     
     shichenOptions: ['未知/不确定', '子时 (23:00-01:00)', '丑时 (01:00-03:00)', '寅时 (03:00-05:00)', '卯时 (05:00-07:00)', '辰时 (07:00-09:00)', '巳时 (09:00-11:00)', '午时 (11:00-13:00)', '未时 (13:00-15:00)', '申时 (15:00-17:00)', '酉时 (17:00-19:00)', '戌时 (19:00-21:00)', '亥时 (21:00-23:00)'],
     shichenIndex: 0,
-    birthPlace: ''  
+    birthPlace: '',
+    birthProvince: '',
+    birthCity: '',
+    longitude: null,
+    latitude: null,
+    birthPlaceColumns: cityCoordinates.getPickerColumns(0),
+    birthPlaceValue: [0, 0]
   },
 
   
@@ -112,6 +122,14 @@ Page({
     this.validateForm();
   },
 
+  onGenderChange(e) {
+    const index = Number(e.detail.value);
+    this.setData({
+      genderIndex: index,
+      gender: this.data.genderOptions[index]
+    });
+  },
+
   
   onShichenChange(e) {
     this.setData({
@@ -126,8 +144,45 @@ Page({
     });
   },
 
+  onBirthPlaceColumnChange(e) {
+    const { column, value } = e.detail;
+    if (column !== 0) return;
+    this.setData({
+      birthPlaceValue: [value, 0],
+      birthPlaceColumns: cityCoordinates.getPickerColumns(value)
+    });
+  },
+
+  onBirthPlaceChange(e) {
+    const value = e.detail.value;
+    const selection = cityCoordinates.getPickerSelection(value);
+    if (!selection) return;
+    this.setData({
+      birthPlaceValue: value,
+      birthPlaceColumns: cityCoordinates.getPickerColumns(value[0]),
+      birthPlace: selection.birthPlace,
+      birthProvince: selection.province,
+      birthCity: selection.city,
+      longitude: selection.longitude,
+      latitude: selection.latitude
+    });
+  },
+
   saveBirthday() {
-    const { name, birthdate, isSubmitting, isFormValid, shichenIndex, shichenOptions, birthPlace } = this.data;
+    const {
+      name,
+      birthdate,
+      gender,
+      isSubmitting,
+      isFormValid,
+      shichenIndex,
+      shichenOptions,
+      birthPlace,
+      birthProvince,
+      birthCity,
+      longitude,
+      latitude
+    } = this.data;
     
     
     if (!isFormValid || isSubmitting) {
@@ -185,9 +240,14 @@ Page({
     const newBirthday = {
       name,
       date: birthdate,  
+      gender: gender || '不便透露',
       
       birthTime: shichenIndex > 0 ? shichenOptions[shichenIndex] : '',
-      birthPlace: birthPlace || '',  
+      birthPlace: birthPlace || '',
+      birthProvince: birthProvince || '',
+      birthCity: birthCity || '',
+      longitude: birthPlace ? longitude : null,
+      latitude: birthPlace ? latitude : null,
       avatar  
     };
 

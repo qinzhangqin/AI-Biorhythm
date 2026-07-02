@@ -284,6 +284,10 @@
   background-color: #f8f9fa;
 }
 
+.picker.placeholder {
+  color: #999;
+}
+
 .modal-footer {
   display: flex;
   justify-content: flex-end;
